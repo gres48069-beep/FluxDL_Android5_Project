@@ -1,2 +1,3 @@
-# Keep FluxDL classes
 -keep class com.fluxdl.app.** { *; }
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
