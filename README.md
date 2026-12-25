@@ -1,4 +1,4 @@
-# FluxDL — Android 5.0+ Project (API 21 → API 35)
+# FluxDL — Android 7.0+ Project (API 21 → API 35)
 
 يحتوي هذا المجلد على مشروع Android جاهز بالكامل لبناء ملف `APK` لتطبيق **FluxDL** متوافق مع **Android 5.0 Lollipop** والأحدث، ويضم أحدث نسخة من واجهتك (`app/src/main/assets/index.html`).
 
