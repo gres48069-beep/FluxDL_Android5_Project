@@ -28,12 +28,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newCachedThreadPool()
+    private val engineLock = ReentrantReadWriteLock()
 
     @Volatile
     private var engineReady = false
@@ -111,14 +115,30 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 emitJs("onEngineStatus", JSONObject().put("state", "init").put("msg", "Initializing yt-dlp..."))
-                YoutubeDL.getInstance().init(applicationContext)
-                try {
-                    FFmpeg.getInstance().init(applicationContext)
-                } catch (e: Exception) {
-                    Log.w("FluxDL", "FFmpeg init warning: ${e.message}")
+                val updateError = engineLock.write {
+                    YoutubeDL.getInstance().init(applicationContext)
+                    try {
+                        FFmpeg.getInstance().init(applicationContext)
+                    } catch (e: Exception) {
+                        Log.w("FluxDL", "FFmpeg init warning: ${e.message}")
+                    }
+
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(
+                            applicationContext,
+                            YoutubeDL.UpdateChannel.STABLE
+                        )
+                        null
+                    } catch (e: Exception) {
+                        Log.w("FluxDL", "Automatic yt-dlp update failed", e)
+                        e.message ?: "Update failed"
+                    }
                 }
                 engineReady = true
-                emitJs("onEngineStatus", JSONObject().put("state", "ready").put("msg", "Ready"))
+                val status = JSONObject()
+                    .put("state", "ready")
+                    .put("msg", updateError?.let { "yt-dlp ready; update failed: $it" } ?: "yt-dlp updated")
+                emitJs("onEngineStatus", status)
             } catch (e: Exception) {
                 Log.e("FluxDL", "Engine init failed", e)
                 emitJs(
@@ -172,13 +192,22 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun updateEngine() {
             executor.execute {
+                if (!engineReady) {
+                    emitJs("onEngineStatus", JSONObject().put("state", "init").put("msg", "Engine is still initializing"))
+                    return@execute
+                }
                 try {
                     emitJs("onEngineStatus", JSONObject().put("state", "updating").put("msg", "Updating yt-dlp..."))
-                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
-                    engineReady = true
-                    emitJs("onEngineStatus", JSONObject().put("state", "ready").put("msg", "yt-dlp Updated!"))
+                    engineLock.write {
+                        YoutubeDL.getInstance().updateYoutubeDL(
+                            applicationContext,
+                            YoutubeDL.UpdateChannel.STABLE
+                        )
+                    }
+                    emitJs("onEngineStatus", JSONObject().put("state", "ready").put("msg", "yt-dlp updated"))
                 } catch (e: Exception) {
-                    emitJs("onEngineStatus", JSONObject().put("state", "ready").put("msg", "Update skipped: ${e.message}"))
+                    Log.e("FluxDL", "yt-dlp update failed", e)
+                    emitJs("onEngineStatus", JSONObject().put("state", "ready").put("msg", "Update failed: ${e.message ?: "Unknown error"}"))
                 }
             }
         }
@@ -209,9 +238,12 @@ class MainActivity : AppCompatActivity() {
                         addOption("--dump-single-json")
                         addOption("--no-playlist")
                         addOption("--no-warnings")
-                        addOption("--no-check-certificates")
+                        addOption("--socket-timeout", "30")
+                        addOption("--retries", "10")
+                        addOption("--fragment-retries", "10")
+                        addOption("--extractor-retries", "3")
                     }
-                    val resp = YoutubeDL.getInstance().execute(req)
+                    val resp = engineLock.read { YoutubeDL.getInstance().execute(req) }
                     val json = JSONObject(resp.out.trim())
 
                     val title = json.optString("title", "Video")
@@ -327,9 +359,11 @@ class MainActivity : AppCompatActivity() {
                         addOption("--dump-json")
                         addOption("--flat-playlist")
                         addOption("--no-warnings")
-                        addOption("--no-check-certificates")
+                        addOption("--socket-timeout", "30")
+                        addOption("--retries", "10")
+                        addOption("--extractor-retries", "3")
                     }
-                    val resp = YoutubeDL.getInstance().execute(req)
+                    val resp = engineLock.read { YoutubeDL.getInstance().execute(req) }
                     val items = JSONArray()
                     val lines = resp.out.split("\n")
                     for (line in lines) {
@@ -403,8 +437,11 @@ class MainActivity : AppCompatActivity() {
                     val req = YoutubeDLRequest(url.trim()).apply {
                         addOption("--no-playlist")
                         addOption("--no-warnings")
-                        addOption("--no-check-certificates")
                         addOption("--no-mtime")
+                        addOption("--socket-timeout", "30")
+                        addOption("--retries", "10")
+                        addOption("--fragment-retries", "10")
+                        addOption("--extractor-retries", "3")
                         addOption("-o", safeTemplate)
 
                         if (mode == "audio") {
@@ -430,16 +467,18 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    YoutubeDL.getInstance().execute(req, jobId) { progress, etaInSeconds, line ->
-                        emitJs(
-                            "onDownloadProgress",
-                            JSONObject().apply {
-                                put("jobId", jobId)
-                                put("progress", if (progress < 0f) 0f else progress.toDouble())
-                                put("eta", etaInSeconds)
-                                put("line", line ?: "")
-                            }
-                        )
+                    engineLock.read {
+                        YoutubeDL.getInstance().execute(req, jobId) { progress, etaInSeconds, line ->
+                            emitJs(
+                                "onDownloadProgress",
+                                JSONObject().apply {
+                                    put("jobId", jobId)
+                                    put("progress", if (progress < 0f) 0f else progress.toDouble())
+                                    put("eta", etaInSeconds)
+                                    put("line", line ?: "")
+                                }
+                            )
+                        }
                     }
 
                     // Scan Downloads/FluxDL so the video shows up in Android Gallery immediately

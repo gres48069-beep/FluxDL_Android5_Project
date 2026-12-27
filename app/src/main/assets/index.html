@@ -671,7 +671,7 @@
       const pill = document.getElementById('enginePill');
       pill.textContent = data.state === 'ready' ? 'yt-dlp ✓' : (data.msg || data.state);
       pill.className = 'status-pill ' + (data.state === 'ready' ? 'ready' : (data.state === 'error' ? 'error' : ''));
-      if (data.state === 'ready' && data.msg && data.msg.includes('Updated')) showToast(data.msg);
+      if (data.state === 'ready' && data.msg && data.msg.toLowerCase().includes('update failed')) showToast(data.msg);
     };
 
     window.onAnalyzeResult = function (data) {
