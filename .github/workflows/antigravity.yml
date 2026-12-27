@@ -1,4 +1,4 @@
-name: OpenRouter AI Agent & APK Builder
+name: Smart OpenRouter AI Agent & APK Builder
 
 on:
   issue_comment:
@@ -38,17 +38,56 @@ jobs:
       - name: Configure Git
         run: |
           git config user.name "AI-Developer-Bot"
-          git config user.email "bot@https://github.com"
+          git config user.email "bot@github.com"
 
-      - name: Run OpenRouter AI Agent
+      - name: Run Smart OpenRouter AI Agent (With Auto-Fallback)
+        id: run_ai
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           USER_PROMPT: ${{ github.event.comment.body || github.event.issue.body }}
         run: |
-          aider --model openrouter/deepseek/deepseek-r1:free \
-                --yes-always \
-                --auto-commits \
-                --message "$USER_PROMPT"
+          # تحديد سلسلة النماذج حسب نوع الطلب
+          if echo "$USER_PROMPT" | grep -iqE "(كود|عدل|اكتب|أصلح|برمج|ملف|gradle|code|fix|edit|refactor|build)"; then
+            echo "🛠️ تم اكتشاف طلب تعديل كود: البدء بنموذج Qwen Coder ثم Gemma 4 ثم OpenRouter Free"
+            MODELS=(
+              "openrouter/qwen/qwen-2.5-coder-32b-instruct:free"
+              "openrouter/google/gemma-4-31b-it:free"
+              "openrouter/free"
+            )
+          else
+            echo "🧠 طلب عام/تحليل: البدء بنموذج Gemma 4 31B ثم Qwen Coder ثم OpenRouter Free"
+            MODELS=(
+              "openrouter/google/gemma-4-31b-it:free"
+              "openrouter/qwen/qwen-2.5-coder-32b-instruct:free"
+              "openrouter/free"
+            )
+          fi
+
+          SUCCESS=false
+          USED_MODEL=""
+
+          for MODEL in "${MODELS[@]}"; do
+            echo "🚀 جاري المحاولة باستخدام النموذج: $MODEL"
+            if aider --model "$MODEL" \
+                     --yes-always \
+                     --auto-commits \
+                     --message "$USER_PROMPT"; then
+              SUCCESS=true
+              USED_MODEL="$MODEL"
+              echo "✅ نجح التنفيذ باستخدام: $MODEL"
+              break
+            else
+              echo "⚠️ تعذر الإكمال عبر $MODEL (قد يكون مزدحماً)، جاري الانتقال للنموذج الاحتياطي التالي..."
+              sleep 5
+            fi
+          done
+
+          echo "used_model=$USED_MODEL" >> $GITHUB_OUTPUT
+
+          if [ "$SUCCESS" = false ]; then
+            echo "❌ فشلت جميع النماذج الاحتياطية."
+            exit 1
+          fi
 
       - name: Push Changes to GitHub
         run: git push
@@ -66,7 +105,7 @@ jobs:
         if: steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: FluxDL-OpenRouter-APK
+          name: FluxDL-Smart-APK
           path: "**/*.apk"
 
       - name: Reply on Issue with Summary
@@ -74,6 +113,7 @@ jobs:
         with:
           script: |
             const issueNumber = context.issue.number;
+            const usedModel = "${{ steps.run_ai.outputs.used_model }}";
             const buildStatus = "${{ steps.build_apk.outcome }}" === "success" 
               ? "✅ **نجح بناء ملف APK** وهو جاهز للتحميل في تبويب Actions." 
               : "⚠️ **تم تعديل الكود ورفعه**، لكن بناء APK واجه خطأ برمجياً (راجع السجل).";
@@ -82,5 +122,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: issueNumber,
-              body: `تم تنفيذ طلبك بواسطة **OpenRouter + Aider** وحفظ التعديلات في المستودع.\n\n${buildStatus}`
+              body: `تم تنفيذ طلبك بنجاح عبر النموذج: \`${usedModel}\`\n\n${buildStatus}`
             });
