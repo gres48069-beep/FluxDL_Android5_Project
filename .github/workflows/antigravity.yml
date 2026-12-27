@@ -1,4 +1,4 @@
-name: Google AI Agent & Auto APK Builder
+name: Google AI Agent & Smart Builder
 
 on:
   issue_comment:
@@ -30,30 +30,26 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      # إذا كان مشروعك مبنياً بـ Flutter أزل علامة # من الأسطر الثلاثة التالية:
-      # - name: Set up Flutter
-      #   uses: subosito/flutter-action@v2
-      #   with:
-      #     channel: 'stable'
-
-      - name: Run Google AI Agent (Code, Build, Test & Fix)
+      - name: Run Google AI Agent
         uses: google-github-actions/run-gemini-cli@v0
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: |
-            أنت مهندس برمجيات أندرويد خبير تعمل داخل مستودع GitHub.
-            نفذ المهمة التالية بدقة وبشكل متكامل:
-            1. اقرأ طلب المستخدم ونفذ التعديلات البرمجية المطلوبة على ملفات المشروع:
+            أنت مبرمج خبير تعمل داخل مستودع GitHub.
+            التزم بالترتيب التالي بدقة:
+            1. اقرأ طلب المستخدم بالتفصيل:
                ${{ github.event.comment.body || github.event.issue.body }}
-            2. قم بتشغيل أمر بناء ملف APK (مثل ./gradlew assembleDebug أو flutter build apk --debug حسب بنية المشروع).
-            3. إذا فشل البناء أو ظهرت أي أخطاء برمجية، اقرأ سجل الخطأ، وأصلح الكود، ثم أعد محاولة البناء (حتى 3 محاولات) إلى أن ينجح بناء الـ APK تماماً.
-            4. بعد نجاح البناء، احفظ التعديلات وارفعها إلى المستودع عبر تنفيذ أوامر git config و git add و git commit و git push.
-            5. اكتب تقريراً مختصراً بالعربية يوضح التعديلات التي أجريتها وحالة بناء ملف APK.
+            2. افحص ملفات الكود في المشروع وحدد الملفات التي تحتاج إلى تعديل أو تحسين.
+            3. قم بتعديل الأكواد وحفظها فعلياً داخل الملفات (لا تتخطَّ هذه الخطوة أبداً).
+            4. تأكد عبر أمر `git status` و `git diff` أن هناك تعديلات فعلية تمت على الكود.
+            5. فقط بعد التأكد من وجود تعديلات جديدة، شغّل أمر بناء التطبيق (مثل ./gradlew assembleDebug) لاختبار تعديلاتك.
+            6. إذا فشل البناء بسبب خطأ برمجي، أصلحه وأعد البناء حتى ينجح.
+            7. في النهاية، احفظ التعديلات وارفعها للمستودع عبر git add و git commit و git push، واكتب ملخصاً بالعربية للملفات التي عدّلتها.
 
       - name: Upload Built APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FluxDL-App-APK
+          name: App-APK
           path: "**/*.apk"
           if-no-files-found: warn
