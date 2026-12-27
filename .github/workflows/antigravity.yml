@@ -27,9 +27,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Run Google AI Agent
         uses: google-github-actions/run-gemini-cli@v0
         with:
@@ -42,7 +39,7 @@ jobs:
             2. افحص ملفات الكود في المشروع وحدد الملفات التي تحتاج إلى تعديل أو تحسين.
             3. قم بتعديل الأكواد وحفظها فعلياً داخل الملفات (لا تتخطَّ هذه الخطوة أبداً).
             4. تأكد عبر أمر `git status` و `git diff` أن هناك تعديلات فعلية تمت على الكود.
-            5. فقط بعد التأكد من وجود تعديلات جديدة، شغّل أمر بناء التطبيق (مثل ./gradlew assembleDebug) لاختبار تعديلاتك.
+            5. فقط بعد التأكد من وجود تعديلات جديدة، شغّل أمر بناء التطبيق (مثل chmod +x gradlew && ./gradlew assembleDebug) لاختبار تعديلاتك.
             6. إذا فشل البناء بسبب خطأ برمجي، أصلحه وأعد البناء حتى ينجح.
             7. في النهاية، احفظ التعديلات وارفعها للمستودع عبر git add و git commit و git push، واكتب ملخصاً بالعربية للملفات التي عدّلتها.
 
